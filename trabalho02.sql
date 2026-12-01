@@ -59,16 +59,14 @@ DROP FUNCTION IF EXISTS TituloAlbum;
 DELIMITER //
 
 CREATE FUNCTION TituloAlbum(p_id_album INT)
-RETURNS VARCHAR(100) -- Vou retornar o título do álbum
-READS SQL DATA -- A função apenas lê dados do banco
+RETURNS VARCHAR(100)
+READS SQL DATA
 BEGIN
     DECLARE v_titulo VARCHAR(100);
 
-    -- Se o ID do álbum for NULL, a música é um Single
     IF p_id_album IS NULL THEN
         SET v_titulo = 'Single';
     ELSE
-        -- Busca o título do álbum pelo ID
         SELECT titulo INTO v_titulo
         FROM album
         WHERE id_album = p_id_album
@@ -79,11 +77,6 @@ BEGIN
 END //
 
 DELIMITER ;
-
--- Testando a Function:
-SELECT
-    TituloAlbum(1) AS 'Álbum 1',
-    TituloAlbum(NULL) AS 'Álbum NULL';
 
 /* =====================================================================
 ETAPA 3: TRIGGER DE REGISTRO AUTOMÁTICO
@@ -100,11 +93,8 @@ DELIMITER //
 
 CREATE TRIGGER trg_log_alteracao_album
 AFTER UPDATE ON musica
-FOR EACH ROW -- Para cada linha atualizada em musica, execute o bloco abaixo
+FOR EACH ROW
 BEGIN
-    -- OLD.id_album = álbum da música antes do UPDATE
-    -- NEW.id_album = álbum da música depois do UPDATE
-    -- A Function TituloAlbum transforma o ID no título do álbum (ou 'Single')
     INSERT INTO logs_alteracao_album (id_musica, titulo_musica, album_antigo, album_novo, data_alteracao)
     VALUES (OLD.id_musica, NEW.titulo, TituloAlbum(OLD.id_album), TituloAlbum(NEW.id_album), NOW());
 END //
@@ -128,20 +118,16 @@ DELIMITER //
 
 CREATE PROCEDURE TransferirMusicaAlbum(p_id_musica INT, p_id_album INT)
 BEGIN
-    -- Variáveis para guardar o álbum atual e a duração da música que será movida
     DECLARE v_id_album_antigo INT;
     DECLARE v_duracao INT;
 
-    -- 1. Descobre e armazena o álbum atual e a duração da música
     SELECT id_album, duracao INTO v_id_album_antigo, v_duracao
     FROM musica
     WHERE id_musica = p_id_musica
     LIMIT 1;
 
-    -- 2. Inicia a área de segurança (ACID)
     START TRANSACTION;
 
-        -- Ação A: Subtrai a música do álbum antigo (somente se ela já pertencia a um álbum)
         IF v_id_album_antigo IS NOT NULL THEN
             UPDATE album
             SET qtd_musicas = qtd_musicas - 1,
@@ -149,18 +135,15 @@ BEGIN
             WHERE id_album = v_id_album_antigo;
         END IF;
 
-        -- Ação B: Associa a música ao novo álbum (a Trigger trg_log_alteracao_album dispara aqui)
         UPDATE musica
         SET id_album = p_id_album
         WHERE id_musica = p_id_musica;
 
-        -- Ação C: Soma a música no álbum novo (+1 música e + os segundos da faixa)
         UPDATE album
         SET qtd_musicas = qtd_musicas + 1,
             duracao_total = duracao_total + v_duracao
         WHERE id_album = p_id_album;
 
-    -- 3. Confirma as alterações
     COMMIT;
 
 END //
@@ -175,33 +158,18 @@ Execute dois testes chamando a Procedure:
 Por fim, consulte as tabelas [album] e [logs_alteracao_album] para ver se os valores foram atualizados e inseridos corretamente.
 ===================================================================== */
 
--- TESTE 1: Mover um Single (id_album NULL) para um álbum existente.
--- A música "Make It Wit Chu" (ID 124) é um Single e vai para o álbum "Songs for the Deaf" (ID 1).
-
--- 1. Veja a música e o álbum antes da transferência
 SELECT id_musica, titulo, duracao, id_album FROM musica WHERE id_musica = 124;
-SELECT id_album, titulo, qtd_musicas, duracao_total FROM album WHERE id_album = 1;
+SELECT id_album, titulo, qtd_musicas, duracao_total FROM album WHERE id_album IN (1, 2);
 
--- 2. Transfere a música (a Trigger dispara sozinha)
 CALL TransferirMusicaAlbum(124, 1);
 
--- 3. Confira novamente: o álbum 1 tem +1 música e a duração da faixa somada
 SELECT id_musica, titulo, duracao, id_album FROM musica WHERE id_musica = 124;
-SELECT id_album, titulo, qtd_musicas, duracao_total FROM album WHERE id_album = 1;
-
--- TESTE 2: Mover uma música que já pertence a um álbum para outro álbum.
--- Agora a música 124 pertence ao álbum 1. Vamos transferi-la para o álbum 2.
-
--- 1. Veja os dois álbuns antes da transferência
 SELECT id_album, titulo, qtd_musicas, duracao_total FROM album WHERE id_album IN (1, 2);
 
--- 2. Transfere a música (a Trigger dispara sozinha)
 CALL TransferirMusicaAlbum(124, 2);
 
--- 3. Confira novamente: o álbum 1 perdeu a música e o álbum 2 ganhou
 SELECT id_musica, titulo, duracao, id_album FROM musica WHERE id_musica = 124;
 SELECT id_album, titulo, qtd_musicas, duracao_total FROM album WHERE id_album IN (1, 2);
 
--- Por fim, consultando as tabelas album e logs_alteracao_album
 SELECT * FROM album;
 SELECT * FROM logs_alteracao_album;
