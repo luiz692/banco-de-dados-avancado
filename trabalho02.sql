@@ -31,7 +31,7 @@ As etapas de criação dos comandos estão todas comentadas logo abaixo para te 
 Bons estudos :D
 */
 
-USE spotifalso;
+USE Spotifalso;
 
 /* =====================================================================
 ETAPA 1: CRIAÇÃO DA TABELA DE LOGS
